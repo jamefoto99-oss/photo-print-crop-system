@@ -1,0 +1,24 @@
+{
+  "name": "photo-print-crop-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ระบบ Crop รูปเพื่องานพิมพ์ที่หลากหลาย สำหรับร้านถ่ายรูปติดบัตร",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c green,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "server": "npm run dev -w server",
+    "client": "npm run dev -w client",
+    "build": "npm run build -w client",
+    "install:all": "npm install"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "dependencies": {
+    "@vercel/functions": "^3.5.0",
+    "pg": "^8.20.0"
+  }
+}

@@ -1,0 +1,14 @@
+node_modules
+.tools
+.env
+*.log
+*.msi
+*.zip
+*.db
+*.db-shm
+*.db-wal
+server/storage/uploads/*
+server/storage/exports/*
+!server/storage/uploads/.gitkeep
+!server/storage/exports/.gitkeep
+client/dist
