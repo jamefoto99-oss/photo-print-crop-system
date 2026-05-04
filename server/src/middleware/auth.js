@@ -42,7 +42,7 @@ async function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET || "dev-secret-change-me");
     const row = await one(`
-      SELECT id, username, role, active, store_name, email, phone, bound_device_id, active_session_id, deleted_at, created_at
+      SELECT id, username, role, active, allow_multi_device, store_name, email, phone, bound_device_id, active_session_id, deleted_at, created_at
       FROM users
       WHERE id = $1
     `, [payload.sub]);
@@ -50,12 +50,13 @@ async function requireAuth(req, res, next) {
     if (!row || row.deleted_at || !row.active) {
       return res.status(401).json({ message: "บัญชีถูกปิดใช้งานหรือไม่มีอยู่ในระบบ" });
     }
-    if (!payload.sid || payload.sid !== row.active_session_id) {
+    const allowMultiDevice = Boolean(row.allow_multi_device);
+    if (!allowMultiDevice && (!payload.sid || payload.sid !== row.active_session_id)) {
       return res.status(401).json({ message: "Session นี้ถูกแทนที่แล้ว กรุณา Login ใหม่" });
     }
 
     const deviceId = getDeviceId(req);
-    if (!validateDeviceId(deviceId) || row.bound_device_id !== deviceId) {
+    if (!allowMultiDevice && (!validateDeviceId(deviceId) || row.bound_device_id !== deviceId)) {
       return res.status(403).json({ message: "บัญชีนี้ถูกผูกไว้กับเครื่องอื่น กรุณาใช้เครื่องเดิมหรือติดต่อ Admin" });
     }
 
@@ -67,6 +68,7 @@ async function requireAuth(req, res, next) {
       storeName: row.store_name,
       email: row.email,
       phone: row.phone,
+      allowMultiDevice,
       created_at: row.created_at
     };
     req.sessionId = payload.sid;

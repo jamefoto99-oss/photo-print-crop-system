@@ -101,11 +101,14 @@ async function seedAdmin() {
   const adminUsername = process.env.ADMIN_USERNAME || "admin";
   const adminPassword = process.env.ADMIN_PASSWORD || "admin1234";
   const existingAdmin = await one("SELECT id FROM users WHERE username = $1", [adminUsername]);
-  if (existingAdmin) return;
+  if (existingAdmin) {
+    await query("UPDATE users SET allow_multi_device = 1 WHERE id = $1 AND role = 'admin'", [existingAdmin.id]);
+    return;
+  }
 
   const hash = bcrypt.hashSync(adminPassword, 12);
   await query(
-    "INSERT INTO users (username, password_hash, role, active, store_name) VALUES ($1, $2, 'admin', 1, $3)",
+    "INSERT INTO users (username, password_hash, role, active, allow_multi_device, store_name) VALUES ($1, $2, 'admin', 1, 1, $3)",
     [adminUsername, hash, "Admin"]
   );
   console.log(`Seeded admin account: ${adminUsername}`);
@@ -121,6 +124,7 @@ async function initDatabase() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS store_name TEXT;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS allow_multi_device INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS bound_device_id TEXT;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS device_bound_at TIMESTAMPTZ;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS active_session_id TEXT;

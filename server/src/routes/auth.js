@@ -14,6 +14,7 @@ function safeUser(user) {
     storeName: user.store_name,
     email: user.email,
     phone: user.phone,
+    allowMultiDevice: Boolean(user.allow_multi_device),
     deviceBound: Boolean(user.bound_device_id),
     deviceBoundAt: user.device_bound_at,
     lastLoginAt: user.last_login_at
@@ -21,13 +22,30 @@ function safeUser(user) {
 }
 
 async function issueSession(user, deviceId) {
-  if (user.bound_device_id && user.bound_device_id !== deviceId) {
+  const allowMultiDevice = Boolean(user.allow_multi_device);
+
+  if (!allowMultiDevice && user.bound_device_id && user.bound_device_id !== deviceId) {
     const error = new Error("บัญชีนี้ถูกผูกไว้กับเครื่องอื่น กรุณาใช้เครื่องเดิมหรือติดต่อ Admin เพื่อปลดเครื่อง");
     error.status = 403;
     throw error;
   }
 
   const sessionId = createSessionId();
+  if (allowMultiDevice) {
+    const refreshed = await one(`
+      UPDATE users
+      SET active_session_id = NULL,
+          last_login_at = NOW()
+      WHERE id = $1
+      RETURNING id, username, role, active, allow_multi_device, store_name, email, phone, bound_device_id, device_bound_at, last_login_at
+    `, [user.id]);
+
+    return {
+      token: signToken(refreshed, sessionId),
+      user: safeUser(refreshed)
+    };
+  }
+
   const refreshed = await one(`
     UPDATE users
     SET bound_device_id = COALESCE(bound_device_id, $1),
@@ -35,7 +53,7 @@ async function issueSession(user, deviceId) {
         active_session_id = $2,
         last_login_at = NOW()
     WHERE id = $3
-    RETURNING id, username, role, active, store_name, email, phone, bound_device_id, device_bound_at, last_login_at
+    RETURNING id, username, role, active, allow_multi_device, store_name, email, phone, bound_device_id, device_bound_at, last_login_at
   `, [deviceId, sessionId, user.id]);
 
   return {
@@ -92,7 +110,7 @@ router.post("/register", async (req, res, next) => {
           bound_device_id, device_bound_at, active_session_id, last_login_at
         )
         VALUES ($1, $2, 'user', 1, $3, $4, $5, $6, NOW(), $7, NOW())
-        RETURNING id, username, role, active, store_name, email, phone, bound_device_id, device_bound_at, last_login_at
+        RETURNING id, username, role, active, allow_multi_device, store_name, email, phone, bound_device_id, device_bound_at, last_login_at
       `, [username, hash, storeName, email, phone, deviceId, sessionId]);
 
       await tx.query("UPDATE invite_keys SET status = 'used', used_by = $1, used_at = NOW() WHERE id = $2", [user.id, invite.id]);

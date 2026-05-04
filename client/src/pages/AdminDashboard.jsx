@@ -47,6 +47,16 @@ export default function AdminDashboard() {
     await load();
   }
 
+  async function setAllowMultiDevice(user, allowMultiDevice) {
+    const action = allowMultiDevice ? "เปิดให้ Login ได้ไม่จำกัดเครื่อง" : "กลับไปล็อก 1 เครื่อง";
+    if (!window.confirm(`${action} สำหรับ User ${user.username}? Session เดิมของ User นี้จะถูกล้างและต้อง Login ใหม่`)) return;
+    await apiRequest(`/admin/users/${user.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ allowMultiDevice })
+    });
+    await load();
+  }
+
   async function viewUserExports(user) {
     const data = await apiRequest(`/admin/users/${user.id}/exports`);
     setSelectedUser(user);
@@ -55,6 +65,7 @@ export default function AdminDashboard() {
 
   const activeUsers = users.filter((user) => user.active).length;
   const disabledUsers = users.length - activeUsers;
+  const specialUsers = users.filter((user) => user.allow_multi_device).length;
 
   return (
     <div className="space-y-5">
@@ -69,7 +80,7 @@ export default function AdminDashboard() {
       </div>
       {error && <div className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-4 gap-4">
         <div className="panel p-4">
           <div className="flex items-center justify-between">
             <div>
@@ -97,6 +108,15 @@ export default function AdminDashboard() {
             <Ban className="text-rose-600" />
           </div>
         </div>
+        <div className="panel p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-sm text-gray-500">Login หลายเครื่อง</div>
+              <div className="text-3xl font-bold text-gray-900">{specialUsers}</div>
+            </div>
+            <ShieldCheck className="text-emerald-600" />
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-[1fr_1.15fr] gap-5">
@@ -111,6 +131,7 @@ export default function AdminDashboard() {
                 <th className="px-3 py-3">Role</th>
                 <th className="px-3 py-3">Status</th>
                 <th className="px-3 py-3">Device</th>
+                <th className="px-3 py-3">Login</th>
                 <th className="px-3 py-3 text-right">Action</th>
               </tr>
             </thead>
@@ -130,20 +151,30 @@ export default function AdminDashboard() {
                     </span>
                   </td>
                   <td className="table-cell">
-                    <div className={`text-xs font-bold ${user.device_bound ? "text-emerald-700" : "text-gray-500"}`}>
-                      {user.device_bound ? "ผูกเครื่องแล้ว" : "ยังไม่ผูก"}
+                    <div className={`text-xs font-bold ${user.allow_multi_device || user.device_bound ? "text-emerald-700" : "text-gray-500"}`}>
+                      {user.allow_multi_device ? "ไม่ล็อกเครื่อง" : user.device_bound ? "ผูกเครื่องแล้ว" : "ยังไม่ผูก"}
                     </div>
                     <div className="text-xs text-gray-500">{user.last_login_at || user.device_bound_at || "-"}</div>
-                    {user.role !== "admin" && user.device_bound && (
+                    {user.role !== "admin" && !user.allow_multi_device && user.device_bound && (
                       <button type="button" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-emerald-700" onClick={() => resetDevice(user)}>
                         <RotateCcw size={13} />
                         ปลดเครื่อง
                       </button>
                     )}
                   </td>
+                  <td className="table-cell">
+                    <span className={`rounded px-2 py-1 text-xs font-bold ${user.allow_multi_device ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-600"}`}>
+                      {user.allow_multi_device ? "ไม่จำกัดเครื่อง" : "1 เครื่อง"}
+                    </span>
+                  </td>
                   <td className="table-cell text-right">
                     <div className="flex justify-end gap-2">
                       <button className="btn-secondary px-3" onClick={() => viewUserExports(user)}>ประวัติ</button>
+                      {user.role !== "admin" && (
+                        <button className={user.allow_multi_device ? "btn-danger px-3" : "btn-secondary px-3"} onClick={() => setAllowMultiDevice(user, !user.allow_multi_device)}>
+                          {user.allow_multi_device ? "ล็อกเครื่อง" : "หลายเครื่อง"}
+                        </button>
+                      )}
                       {user.role !== "admin" && (
                         <>
                           <button className={user.active ? "btn-danger px-3" : "btn-primary px-3"} onClick={() => setActive(user, !user.active)}>

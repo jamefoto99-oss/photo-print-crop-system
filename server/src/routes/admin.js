@@ -60,12 +60,13 @@ router.delete("/invite-keys/:id", async (req, res, next) => {
 router.get("/users", async (req, res, next) => {
   try {
     const users = (await many(`
-      SELECT id, username, role, active, store_name, email, phone, bound_device_id, device_bound_at, last_login_at, deleted_at, created_at
+      SELECT id, username, role, active, allow_multi_device, store_name, email, phone, bound_device_id, device_bound_at, last_login_at, deleted_at, created_at
       FROM users
       WHERE deleted_at IS NULL
       ORDER BY created_at DESC
     `)).map(({ bound_device_id: boundDeviceId, ...user }) => ({
       ...user,
+      allow_multi_device: Boolean(user.allow_multi_device),
       device_bound: Boolean(boundDeviceId)
     }));
     res.json({ users });
@@ -76,11 +77,32 @@ router.get("/users", async (req, res, next) => {
 
 router.patch("/users/:id", async (req, res, next) => {
   try {
-    const active = req.body?.active ? 1 : 0;
-    if (Number(req.params.id) === req.user.id && !active) {
+    const hasActive = Object.prototype.hasOwnProperty.call(req.body || {}, "active");
+    const hasAllowMultiDevice = Object.prototype.hasOwnProperty.call(req.body || {}, "allowMultiDevice");
+    const target = await one("SELECT id, role FROM users WHERE id = $1 AND deleted_at IS NULL", [req.params.id]);
+    if (!target) return res.status(404).json({ message: "ไม่พบ User" });
+    if (!hasActive && !hasAllowMultiDevice) return res.status(400).json({ message: "ไม่มีข้อมูลสำหรับอัปเดต" });
+
+    const active = hasActive ? (req.body.active ? 1 : 0) : null;
+    if (hasActive && Number(req.params.id) === req.user.id && !active) {
       return res.status(400).json({ message: "ไม่สามารถปิดใช้งานบัญชีตัวเองได้" });
     }
-    await query("UPDATE users SET active = $1 WHERE id = $2 AND role != 'admin'", [active, req.params.id]);
+    const updates = [];
+    const params = [];
+    if (hasActive) {
+      if (target.role === "admin") return res.status(400).json({ message: "ไม่สามารถระงับ Admin ได้" });
+      params.push(active);
+      updates.push(`active = $${params.length}`);
+    }
+    if (hasAllowMultiDevice) {
+      params.push(req.body.allowMultiDevice ? 1 : 0);
+      updates.push(`allow_multi_device = $${params.length}`);
+      updates.push("bound_device_id = NULL");
+      updates.push("device_bound_at = NULL");
+      updates.push("active_session_id = NULL");
+    }
+    params.push(req.params.id);
+    await query(`UPDATE users SET ${updates.join(", ")} WHERE id = $${params.length}`, params);
     res.json({ message: "อัปเดตสถานะ User แล้ว" });
   } catch (error) {
     next(error);
